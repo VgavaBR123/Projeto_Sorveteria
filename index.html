@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Administração - Sorveteria</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <i class="fas fa-ice-cream"></i>
+                <h1>SorveteAdmin</h1>
+            </div>
+            <div class="header-actions">
+                <button class="theme-toggle" id="themeToggle">
+                    <i class="fas fa-moon"></i>
+                </button>
+                <div class="user-info">
+                    <span>Administrador</span>
+                    <i class="fas fa-user-circle"></i>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Sidebar Navigation -->
+    <nav class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <button class="sidebar-toggle" id="sidebarToggle">
+                <i class="fas fa-bars"></i>
+            </button>
+        </div>
+        <ul class="nav-menu">
+            <li class="nav-item active">
+                <a href="#dashboard" class="nav-link" data-section="dashboard">
+                    <i class="fas fa-chart-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="#produtos" class="nav-link" data-section="produtos">
+                    <i class="fas fa-ice-cream"></i>
+                    <span>Produtos</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="#vendas" class="nav-link" data-section="vendas">
+                    <i class="fas fa-cash-register"></i>
+                    <span>Vendas</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="#estoque" class="nav-link" data-section="estoque">
+                    <i class="fas fa-boxes"></i>
+                    <span>Estoque</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="#financeiro" class="nav-link" data-section="financeiro">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Financeiro</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="#relatorios" class="nav-link" data-section="relatorios">
+                    <i class="fas fa-file-chart-column"></i>
+                    <span>Relatórios</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="#configuracoes" class="nav-link" data-section="configuracoes">
+                    <i class="fas fa-cog"></i>
+                    <span>Configurações</span>
+                </a>
+            </li>
+        </ul>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <!-- Dashboard Section -->
+        <section id="dashboard" class="content-section active">
+            <div class="section-header">
+                <h2>Dashboard</h2>
+                <div class="section-actions">
+                    <select class="period-selector" id="dashboardPeriod">
+                        <option value="hoje">Hoje</option>
+                        <option value="semana">Esta Semana</option>
+                        <option value="mes">Este Mês</option>
+                        <option value="ano">Este Ano</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="dashboard-cards">
+                <div class="card stat-card">
+                    <div class="card-icon revenue">
+                        <i class="fas fa-dollar-sign"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Receita Total</h3>
+                        <p class="stat-value" id="totalRevenue">R$ 0,00</p>
+                        <span class="stat-change positive" id="revenueChange">+0%</span>
+                    </div>
+                </div>
+
+                <div class="card stat-card">
+                    <div class="card-icon sales">
+                        <i class="fas fa-shopping-cart"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Vendas</h3>
+                        <p class="stat-value" id="totalSales">0</p>
+                        <span class="stat-change positive" id="salesChange">+0%</span>
+                    </div>
+                </div>
+
+                <div class="card stat-card">
+                    <div class="card-icon profit">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Lucro</h3>
+                        <p class="stat-value" id="totalProfit">R$ 0,00</p>
+                        <span class="stat-change positive" id="profitChange">+0%</span>
+                    </div>
+                </div>
+
+                <div class="card stat-card">
+                    <div class="card-icon products">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Estoque Baixo</h3>
+                        <p class="stat-value" id="lowStockCount">0</p>
+                        <span class="stat-label">produtos</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dashboard-charts">
+                <div class="card chart-card">
+                    <div class="card-header">
+                        <h3>Vendas por Período</h3>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="salesChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card chart-card">
+                    <div class="card-header">
+                        <h3>Produtos Mais Vendidos</h3>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="productsChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="recent-activities">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Atividades Recentes</h3>
+                    </div>
+                    <div class="activities-list" id="recentActivities">
+                        <!-- Activities will be populated by JavaScript -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Produtos Section -->
+        <section id="produtos" class="content-section">
+            <div class="section-header">
+                <h2>Gestão de Produtos</h2>
+                <div class="section-actions">
+                    <button class="btn btn-primary" id="addProductBtn">
+                        <i class="fas fa-plus"></i>
+                        Novo Produto
+                    </button>
+                </div>
+            </div>
+
+            <div class="filters-bar">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" placeholder="Buscar produtos..." id="productSearch">
+                </div>
+                <select class="filter-select" id="categoryFilter">
+                    <option value="">Todas as Categorias</option>
+                    <option value="picole">Picolé</option>
+                    <option value="massa">Sorvete de Massa</option>
+                    <option value="casquinha">Casquinha</option>
+                    <option value="acai">Açaí</option>
+                    <option value="outros">Outros</option>
+                </select>
+                <select class="filter-select" id="statusFilter">
+                    <option value="">Todos os Status</option>
+                    <option value="ativo">Ativo</option>
+                    <option value="inativo">Inativo</option>
+                </select>
+            </div>
+
+            <div class="card">
+                <div class="table-container">
+                    <table class="data-table" id="productsTable">
+                        <thead>
+                            <tr>
+                                <th data-sort="nome">Nome <i class="fas fa-sort"></i></th>
+                                <th data-sort="categoria">Categoria <i class="fas fa-sort"></i></th>
+                                <th data-sort="precoVenda">Preço <i class="fas fa-sort"></i></th>
+                                <th data-sort="estoqueAtual">Estoque <i class="fas fa-sort"></i></th>
+                                <th data-sort="status">Status <i class="fas fa-sort"></i></th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="productsTableBody">
+                            <!-- Products will be populated by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="productsPagination">
+                    <!-- Pagination will be populated by JavaScript -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Vendas Section -->
+        <section id="vendas" class="content-section">
+            <div class="section-header">
+                <h2>Registro de Vendas</h2>
+                <div class="section-actions">
+                    <button class="btn btn-primary" id="addSaleBtn">
+                        <i class="fas fa-plus"></i>
+                        Nova Venda
+                    </button>
+                </div>
+            </div>
+
+            <div class="filters-bar">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" placeholder="Buscar vendas..." id="salesSearch">
+                </div>
+                <input type="date" class="filter-input" id="dateFilter">
+                <select class="filter-select" id="paymentFilter">
+                    <option value="">Todas as Formas</option>
+                    <option value="dinheiro">Dinheiro</option>
+                    <option value="cartao">Cartão</option>
+                    <option value="pix">PIX</option>
+                </select>
+            </div>
+
+            <div class="card">
+                <div class="table-container">
+                    <table class="data-table" id="salesTable">
+                        <thead>
+                            <tr>
+                                <th data-sort="dataHora">Data/Hora <i class="fas fa-sort"></i></th>
+                                <th data-sort="produto">Produto <i class="fas fa-sort"></i></th>
+                                <th data-sort="quantidade">Quantidade <i class="fas fa-sort"></i></th>
+                                <th data-sort="valorTotal">Valor Total <i class="fas fa-sort"></i></th>
+                                <th data-sort="formaPagamento">Pagamento <i class="fas fa-sort"></i></th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="salesTableBody">
+                            <!-- Sales will be populated by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="salesPagination">
+                    <!-- Pagination will be populated by JavaScript -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Estoque Section -->
+        <section id="estoque" class="content-section">
+            <div class="section-header">
+                <h2>Controle de Estoque</h2>
+                <div class="section-actions">
+                    <button class="btn btn-primary" id="addStockBtn">
+                        <i class="fas fa-plus"></i>
+                        Adicionar Estoque
+                    </button>
+                </div>
+            </div>
+
+            <div class="stock-alerts" id="stockAlerts">
+                <!-- Stock alerts will be populated by JavaScript -->
+            </div>
+
+            <div class="card">
+                <div class="table-container">
+                    <table class="data-table" id="stockTable">
+                        <thead>
+                            <tr>
+                                <th data-sort="produto">Produto <i class="fas fa-sort"></i></th>
+                                <th data-sort="estoqueAtual">Estoque Atual <i class="fas fa-sort"></i></th>
+                                <th data-sort="estoqueMinimo">Estoque Mínimo <i class="fas fa-sort"></i></th>
+                                <th data-sort="unidadeMedida">Unidade <i class="fas fa-sort"></i></th>
+                                <th data-sort="status">Status <i class="fas fa-sort"></i></th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stockTableBody">
+                            <!-- Stock will be populated by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3>Histórico de Movimentações</h3>
+                </div>
+                <div class="table-container">
+                    <table class="data-table" id="stockMovementsTable">
+                        <thead>
+                            <tr>
+                                <th data-sort="dataHora">Data/Hora <i class="fas fa-sort"></i></th>
+                                <th data-sort="produto">Produto <i class="fas fa-sort"></i></th>
+                                <th data-sort="tipoMovimento">Tipo <i class="fas fa-sort"></i></th>
+                                <th data-sort="quantidade">Quantidade <i class="fas fa-sort"></i></th>
+                                <th data-sort="motivo">Motivo <i class="fas fa-sort"></i></th>
+                            </tr>
+                        </thead>
+                        <tbody id="stockMovementsTableBody">
+                            <!-- Stock movements will be populated by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Financeiro Section -->
+        <section id="financeiro" class="content-section">
+            <div class="section-header">
+                <h2>Gestão Financeira</h2>
+                <div class="section-actions">
+                    <select class="period-selector" id="financialPeriod">
+                        <option value="hoje">Hoje</option>
+                        <option value="semana">Esta Semana</option>
+                        <option value="mes">Este Mês</option>
+                        <option value="ano">Este Ano</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="financial-summary">
+                <div class="card financial-card">
+                    <div class="card-icon revenue">
+                        <i class="fas fa-arrow-up"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Receita Total</h3>
+                        <p class="financial-value" id="financialRevenue">R$ 0,00</p>
+                    </div>
+                </div>
+
+                <div class="card financial-card">
+                    <div class="card-icon costs">
+                        <i class="fas fa-arrow-down"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Custos Totais</h3>
+                        <p class="financial-value" id="financialCosts">R$ 0,00</p>
+                    </div>
+                </div>
+
+                <div class="card financial-card">
+                    <div class="card-icon profit">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Lucro Líquido</h3>
+                        <p class="financial-value" id="financialProfit">R$ 0,00</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="financial-charts">
+                <div class="card chart-card">
+                    <div class="card-header">
+                        <h3>Receita vs Custos</h3>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="financialChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card chart-card">
+                    <div class="card-header">
+                        <h3>Formas de Pagamento</h3>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="paymentMethodsChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3>Histórico de Transações</h3>
+                </div>
+                <div class="table-container">
+                    <table class="data-table" id="transactionsTable">
+                        <thead>
+                            <tr>
+                                <th data-sort="dataHora">Data/Hora <i class="fas fa-sort"></i></th>
+                                <th data-sort="tipo">Tipo <i class="fas fa-sort"></i></th>
+                                <th data-sort="descricao">Descrição <i class="fas fa-sort"></i></th>
+                                <th data-sort="valor">Valor <i class="fas fa-sort"></i></th>
+                                <th data-sort="formaPagamento">Pagamento <i class="fas fa-sort"></i></th>
+                            </tr>
+                        </thead>
+                        <tbody id="transactionsTableBody">
+                            <!-- Transactions will be populated by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Relatórios Section -->
+        <section id="relatorios" class="content-section">
+            <div class="section-header">
+                <h2>Relatórios</h2>
+                <div class="section-actions">
+                    <button class="btn btn-secondary" id="exportReportBtn">
+                        <i class="fas fa-download"></i>
+                        Exportar
+                    </button>
+                    <button class="btn btn-secondary" id="printReportBtn">
+                        <i class="fas fa-print"></i>
+                        Imprimir
+                    </button>
+                </div>
+            </div>
+
+            <div class="report-filters">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Filtros do Relatório</h3>
+                    </div>
+                    <div class="filter-grid">
+                        <div class="filter-group">
+                            <label>Período:</label>
+                            <select id="reportPeriod">
+                                <option value="hoje">Hoje</option>
+                                <option value="semana">Esta Semana</option>
+                                <option value="mes">Este Mês</option>
+                                <option value="trimestre">Este Trimestre</option>
+                                <option value="ano">Este Ano</option>
+                                <option value="personalizado">Personalizado</option>
+                            </select>
+                        </div>
+                        <div class="filter-group" id="customDateRange" style="display: none;">
+                            <label>Data Inicial:</label>
+                            <input type="date" id="reportStartDate">
+                            <label>Data Final:</label>
+                            <input type="date" id="reportEndDate">
+                        </div>
+                        <div class="filter-group">
+                            <label>Tipo de Relatório:</label>
+                            <select id="reportType">
+                                <option value="vendas">Vendas</option>
+                                <option value="produtos">Produtos</option>
+                                <option value="financeiro">Financeiro</option>
+                                <option value="estoque">Estoque</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <button class="btn btn-primary" id="generateReportBtn">
+                                <i class="fas fa-chart-bar"></i>
+                                Gerar Relatório
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="report-content" id="reportContent">
+                <!-- Report content will be populated by JavaScript -->
+            </div>
+        </section>
+
+        <!-- Configurações Section -->
+        <section id="configuracoes" class="content-section">
+            <div class="section-header">
+                <h2>Configurações</h2>
+            </div>
+
+            <div class="settings-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Backup e Restauração</h3>
+                    </div>
+                    <div class="card-content">
+                        <p>Faça backup dos seus dados ou restaure de um arquivo anterior.</p>
+                        <div class="settings-actions">
+                            <button class="btn btn-primary" id="backupBtn">
+                                <i class="fas fa-download"></i>
+                                Fazer Backup
+                            </button>
+                            <button class="btn btn-secondary" id="restoreBtn">
+                                <i class="fas fa-upload"></i>
+                                Restaurar Dados
+                            </button>
+                            <input type="file" id="restoreFile" accept=".json" style="display: none;">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Configurações Gerais</h3>
+                    </div>
+                    <div class="card-content">
+                        <div class="setting-item">
+                            <label>
+                                <input type="checkbox" id="darkModeToggle">
+                                Modo Escuro
+                            </label>
+                        </div>
+                        <div class="setting-item">
+                            <label>
+                                <input type="checkbox" id="lowStockAlerts" checked>
+                                Alertas de Estoque Baixo
+                            </label>
+                        </div>
+                        <div class="setting-item">
+                            <label>
+                                Moeda:
+                                <select id="currencySelect">
+                                    <option value="BRL">Real (R$)</option>
+                                    <option value="USD">Dólar ($)</option>
+                                    <option value="EUR">Euro (€)</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Sobre o Sistema</h3>
+                    </div>
+                    <div class="card-content">
+                        <p><strong>Sistema de Administração - Sorveteria</strong></p>
+                        <p>Versão: 1.0.0</p>
+                        <p>Desenvolvido para gestão completa de sorveteria</p>
+                        <p>Funcionalidades: Produtos, Vendas, Estoque, Financeiro e Relatórios</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modals -->
+    <!-- Product Modal -->
+    <div class="modal" id="productModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="productModalTitle">Novo Produto</h3>
+                <button class="modal-close" id="closeProductModal">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="productForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="productName">Nome do Produto *</label>
+                        <input type="text" id="productName" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="productCategory">Categoria *</label>
+                        <select id="productCategory" required>
+                            <option value="">Selecione...</option>
+                            <option value="picole">Picolé</option>
+                            <option value="massa">Sorvete de Massa</option>
+                            <option value="casquinha">Casquinha</option>
+                            <option value="acai">Açaí</option>
+                            <option value="outros">Outros</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="productPrice">Preço de Venda (R$) *</label>
+                        <input type="number" id="productPrice" step="0.01" min="0" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="productCost">Custo de Produção (R$) *</label>
+                        <input type="number" id="productCost" step="0.01" min="0" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="productUnit">Unidade de Medida *</label>
+                        <select id="productUnit" required>
+                            <option value="">Selecione...</option>
+                            <option value="litros">Litros</option>
+                            <option value="unidades">Unidades</option>
+                            <option value="kg">Quilogramas</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="productStock">Estoque Atual *</label>
+                        <input type="number" id="productStock" step="0.01" min="0" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="productMinStock">Estoque Mínimo *</label>
+                        <input type="number" id="productMinStock" step="0.01" min="0" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="productStatus">Status *</label>
+                        <select id="productStatus" required>
+                            <option value="ativo">Ativo</option>
+                            <option value="inativo">Inativo</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="cancelProductBtn">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Sale Modal -->
+    <div class="modal" id="saleModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="saleModalTitle">Nova Venda</h3>
+                <button class="modal-close" id="closeSaleModal">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="saleForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="saleProduct">Produto *</label>
+                        <select id="saleProduct" required>
+                            <option value="">Selecione um produto...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="saleQuantity">Quantidade *</label>
+                        <input type="number" id="saleQuantity" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="saleType">Tipo de Operação *</label>
+                        <select id="saleType" required>
+                            <option value="venda">Venda</option>
+                            <option value="consumo">Consumo Interno</option>
+                            <option value="perda">Perda/Quebra</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="salePayment">Forma de Pagamento *</label>
+                        <select id="salePayment" required>
+                            <option value="dinheiro">Dinheiro</option>
+                            <option value="cartao">Cartão</option>
+                            <option value="pix">PIX</option>
+                        </select>
+                    </div>
+                    <div class="form-group full-width">
+                        <label for="saleNotes">Observações</label>
+                        <textarea id="saleNotes" rows="3"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Valor Total:</label>
+                        <div class="total-display" id="saleTotal">R$ 0,00</div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="cancelSaleBtn">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Registrar Venda</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Stock Modal -->
+    <div class="modal" id="stockModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="stockModalTitle">Adicionar Estoque</h3>
+                <button class="modal-close" id="closeStockModal">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="stockForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="stockProduct">Produto *</label>
+                        <select id="stockProduct" required>
+                            <option value="">Selecione um produto...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="stockQuantity">Quantidade *</label>
+                        <input type="number" id="stockQuantity" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="stockType">Tipo de Movimento *</label>
+                        <select id="stockType" required>
+                            <option value="entrada">Entrada</option>
+                            <option value="saida">Saída</option>
+                        </select>
+                    </div>
+                    <div class="form-group full-width">
+                        <label for="stockReason">Motivo *</label>
+                        <input type="text" id="stockReason" required placeholder="Ex: Compra, Produção, Ajuste...">
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="cancelStockBtn">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div class="modal" id="confirmModal">
+        <div class="modal-content small">
+            <div class="modal-header">
+                <h3 id="confirmTitle">Confirmar Ação</h3>
+            </div>
+            <div class="modal-body">
+                <p id="confirmMessage">Tem certeza que deseja realizar esta ação?</p>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" id="cancelConfirmBtn">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="confirmActionBtn">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div class="toast-container" id="toastContainer">
+        <!-- Toasts will be populated by JavaScript -->
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
