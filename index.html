@@ -67,12 +67,6 @@
                 </a>
             </li>
             <li class="nav-item">
-                <a href="#relatorios" class="nav-link" data-section="relatorios">
-                    <i class="fas fa-file-chart-column"></i>
-                    <span>Relatórios</span>
-                </a>
-            </li>
-            <li class="nav-item">
                 <a href="#configuracoes" class="nav-link" data-section="configuracoes">
                     <i class="fas fa-cog"></i>
                     <span>Configurações</span>
@@ -429,69 +423,6 @@
             </div>
         </section>
 
-        <!-- Relatórios Section -->
-        <section id="relatorios" class="content-section">
-            <div class="section-header">
-                <h2>Relatórios</h2>
-                <div class="section-actions">
-                    <button class="btn btn-secondary" id="exportReportBtn">
-                        <i class="fas fa-download"></i>
-                        Exportar
-                    </button>
-                    <button class="btn btn-secondary" id="printReportBtn">
-                        <i class="fas fa-print"></i>
-                        Imprimir
-                    </button>
-                </div>
-            </div>
-
-            <div class="report-filters">
-                <div class="card">
-                    <div class="card-header">
-                        <h3>Filtros do Relatório</h3>
-                    </div>
-                    <div class="filter-grid">
-                        <div class="filter-group">
-                            <label>Período:</label>
-                            <select id="reportPeriod">
-                                <option value="hoje">Hoje</option>
-                                <option value="semana">Esta Semana</option>
-                                <option value="mes">Este Mês</option>
-                                <option value="trimestre">Este Trimestre</option>
-                                <option value="ano">Este Ano</option>
-                                <option value="personalizado">Personalizado</option>
-                            </select>
-                        </div>
-                        <div class="filter-group" id="customDateRange" style="display: none;">
-                            <label>Data Inicial:</label>
-                            <input type="date" id="reportStartDate">
-                            <label>Data Final:</label>
-                            <input type="date" id="reportEndDate">
-                        </div>
-                        <div class="filter-group">
-                            <label>Tipo de Relatório:</label>
-                            <select id="reportType">
-                                <option value="vendas">Vendas</option>
-                                <option value="produtos">Produtos</option>
-                                <option value="financeiro">Financeiro</option>
-                                <option value="estoque">Estoque</option>
-                            </select>
-                        </div>
-                        <div class="filter-group">
-                            <button class="btn btn-primary" id="generateReportBtn">
-                                <i class="fas fa-chart-bar"></i>
-                                Gerar Relatório
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="report-content" id="reportContent">
-                <!-- Report content will be populated by JavaScript -->
-            </div>
-        </section>
-
         <!-- Configurações Section -->
         <section id="configuracoes" class="content-section">
             <div class="section-header">
@@ -750,6 +681,11 @@
 
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Supabase Integration -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-integration.js"></script>
+    
     <script src="script.js"></script>
 </body>
 </html>

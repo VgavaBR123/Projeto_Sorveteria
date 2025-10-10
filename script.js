@@ -1,5 +1,6 @@
 // Sistema de Administração - Sorveteria
-// Desenvolvido com JavaScript Vanilla
+// Versão 2.0 - Integrado com Supabase
+// NOTA: Este arquivo substitui o script.js quando usar Supabase
 
 class SorveteriaAdmin {
     constructor() {
@@ -10,8 +11,7 @@ class SorveteriaAdmin {
         this.sortColumn = '';
         this.sortDirection = 'asc';
         
-        // Inicializar dados se não existirem
-        this.initializeData();
+        // Não inicializar dados - vêm do Supabase
         
         // Inicializar aplicação
         this.init();
@@ -23,68 +23,6 @@ class SorveteriaAdmin {
         this.applyTheme();
         this.loadDashboard();
         this.showSection('dashboard');
-    }
-
-    // Inicializar dados padrão
-    initializeData() {
-        if (!localStorage.getItem('produtos')) {
-            const produtosPadrao = [
-                {
-                    id: this.generateId(),
-                    nome: 'Picolé de Frutas Vermelhas',
-                    categoria: 'picole',
-                    precoVenda: 5.50,
-                    custoProducao: 2.20,
-                    unidadeMedida: 'unidades',
-                    estoqueAtual: 150,
-                    estoqueMinimo: 50,
-                    dataCadastro: new Date().toISOString(),
-                    status: 'ativo'
-                },
-                {
-                    id: this.generateId(),
-                    nome: 'Sorvete de Chocolate',
-                    categoria: 'massa',
-                    precoVenda: 12.00,
-                    custoProducao: 4.80,
-                    unidadeMedida: 'litros',
-                    estoqueAtual: 25,
-                    estoqueMinimo: 10,
-                    dataCadastro: new Date().toISOString(),
-                    status: 'ativo'
-                },
-                {
-                    id: this.generateId(),
-                    nome: 'Açaí 500ml',
-                    categoria: 'acai',
-                    precoVenda: 15.00,
-                    custoProducao: 6.00,
-                    unidadeMedida: 'unidades',
-                    estoqueAtual: 8,
-                    estoqueMinimo: 15,
-                    dataCadastro: new Date().toISOString(),
-                    status: 'ativo'
-                }
-            ];
-            localStorage.setItem('produtos', JSON.stringify(produtosPadrao));
-        }
-
-        if (!localStorage.getItem('vendas')) {
-            localStorage.setItem('vendas', JSON.stringify([]));
-        }
-
-        if (!localStorage.getItem('estoque')) {
-            localStorage.setItem('estoque', JSON.stringify([]));
-        }
-
-        if (!localStorage.getItem('configuracoes')) {
-            const configPadrao = {
-                moeda: 'BRL',
-                alertasEstoque: true,
-                modoEscuro: false
-            };
-            localStorage.setItem('configuracoes', JSON.stringify(configPadrao));
-        }
     }
 
     // Event Listeners
@@ -332,7 +270,7 @@ class SorveteriaAdmin {
         return new Intl.NumberFormat('pt-BR', {
             style: 'currency',
             currency: 'BRL'
-        }).format(value);
+        }).format(value || 0);
     }
 
     formatDate(date) {
@@ -393,6 +331,30 @@ class SorveteriaAdmin {
         }, 5000);
     }
 
+    // Mapeamento de categorias (HTML -> Supabase)
+    mapCategoryToSupabase(category) {
+        const mapping = {
+            'picole': 'Picolé',
+            'massa': 'Sorvete de Massa',
+            'casquinha': 'Casquinha',
+            'acai': 'Açaí',
+            'outros': 'Outros'
+        };
+        return mapping[category] || category;
+    }
+
+    // Mapeamento de categorias (Supabase -> HTML)
+    mapCategoryFromSupabase(category) {
+        const mapping = {
+            'Picolé': 'picole',
+            'Sorvete de Massa': 'massa',
+            'Casquinha': 'casquinha',
+            'Açaí': 'acai',
+            'Outros': 'outros'
+        };
+        return mapping[category] || 'outros';
+    }
+
     // Navigation
     showSection(sectionId) {
         // Update navigation
@@ -426,9 +388,6 @@ class SorveteriaAdmin {
             case 'financeiro':
                 this.loadFinancial();
                 break;
-            case 'relatorios':
-                this.loadReports();
-                break;
         }
 
         // Close sidebar on mobile
@@ -452,77 +411,98 @@ class SorveteriaAdmin {
         }
     }
 
-    // Data Management
-    getData(key) {
+    // Dashboard - INTEGRADO COM SUPABASE
+    async loadDashboard() {
         try {
-            return JSON.parse(localStorage.getItem(key)) || [];
-        } catch (e) {
-            console.error(`Erro ao carregar dados de ${key}:`, e);
-            return [];
+            const period = document.getElementById('dashboardPeriod')?.value || 'mes';
+            
+            // Calcular datas baseado no período
+            const dates = this.getPeriodDates(period);
+            
+            // Obter estatísticas do Supabase
+            const stats = await dataManager.obterEstatisticasVendas(dates.inicio, dates.fim);
+            const alertas = await dataManager.obterAlertasEstoque();
+            const maisVendidos = await dataManager.obterProdutosMaisVendidos(5);
+            
+            // Atualizar cards
+            this.updateElement('totalRevenue', this.formatCurrency(stats.receita_total));
+            this.updateElement('totalSales', stats.total_vendas.toString());
+            this.updateElement('totalProfit', this.formatCurrency(stats.lucro_total));
+            this.updateElement('lowStockCount', alertas.length.toString());
+
+            // Carregar gráficos
+            await this.loadSupabaseCharts(dates.inicio, dates.fim);
+            await this.loadRecentActivities();
+            
+        } catch (error) {
+            console.error('Erro ao carregar dashboard:', error);
+            this.showToast('Erro ao carregar dados do dashboard', 'error');
         }
     }
 
-    saveData(key, data) {
+    getPeriodDates(period) {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        let inicio, fim;
+
+        switch (period) {
+            case 'hoje':
+                inicio = today.toISOString();
+                fim = new Date().toISOString();
+                break;
+            case 'semana':
+                const weekStart = new Date(today);
+                weekStart.setDate(today.getDate() - today.getDay());
+                inicio = weekStart.toISOString();
+                fim = new Date().toISOString();
+                break;
+            case 'mes':
+                const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+                inicio = monthStart.toISOString();
+                fim = new Date().toISOString();
+                break;
+            case 'ano':
+                const yearStart = new Date(today.getFullYear(), 0, 1);
+                inicio = yearStart.toISOString();
+                fim = new Date().toISOString();
+                break;
+            default:
+                inicio = null;
+                fim = null;
+        }
+
+        return { inicio, fim };
+    }
+
+    async loadSupabaseCharts(dataInicio, dataFim) {
         try {
-            localStorage.setItem(key, JSON.stringify(data));
-            return true;
-        } catch (e) {
-            console.error(`Erro ao salvar dados em ${key}:`, e);
-            this.showToast('Erro ao salvar dados', 'error');
-            return false;
+            // Obter vendas do período
+            const vendas = await dataManager.listarVendas({
+                data_inicio: dataInicio,
+                data_fim: dataFim
+            });
+
+            // Gráfico de vendas por data
+            this.loadSalesChartFromSupabase(vendas);
+            
+            // Gráfico de produtos mais vendidos
+            const maisVendidos = await dataManager.obterProdutosMaisVendidos(5);
+            this.loadProductsChartFromSupabase(maisVendidos);
+            
+        } catch (error) {
+            console.error('Erro ao carregar gráficos:', error);
         }
     }
 
-    // Dashboard
-    loadDashboard() {
-        const period = document.getElementById('dashboardPeriod')?.value || 'hoje';
-        const vendas = this.getData('vendas');
-        const produtos = this.getData('produtos');
-        
-        const filteredSales = this.filterByPeriod(vendas, period);
-        
-        // Calcular estatísticas
-        const totalRevenue = filteredSales
-            .filter(v => v.tipoOperacao === 'venda')
-            .reduce((sum, v) => sum + v.valorTotal, 0);
-        
-        const totalSales = filteredSales
-            .filter(v => v.tipoOperacao === 'venda').length;
-        
-        const totalCosts = filteredSales
-            .filter(v => v.tipoOperacao === 'venda')
-            .reduce((sum, v) => {
-                const produto = produtos.find(p => p.id === v.produtoId);
-                return sum + (produto ? produto.custoProducao * v.quantidade : 0);
-            }, 0);
-        
-        const totalProfit = totalRevenue - totalCosts;
-        
-        const lowStockProducts = produtos.filter(p => 
-            p.estoqueAtual <= p.estoqueMinimo && p.status === 'ativo'
-        ).length;
-
-        // Atualizar cards
-        this.updateElement('totalRevenue', this.formatCurrency(totalRevenue));
-        this.updateElement('totalSales', totalSales.toString());
-        this.updateElement('totalProfit', this.formatCurrency(totalProfit));
-        this.updateElement('lowStockCount', lowStockProducts.toString());
-
-        // Carregar gráficos
-        this.loadSalesChart(filteredSales);
-        this.loadProductsChart(filteredSales, produtos);
-        this.loadRecentActivities();
-    }
-
-    loadSalesChart(vendas) {
+    loadSalesChartFromSupabase(vendas) {
         const ctx = document.getElementById('salesChart');
         if (!ctx) return;
 
         // Agrupar vendas por data
         const salesByDate = {};
-        vendas.filter(v => v.tipoOperacao === 'venda').forEach(venda => {
-            const date = this.formatDateOnly(venda.dataHora);
-            salesByDate[date] = (salesByDate[date] || 0) + venda.valorTotal;
+        vendas.forEach(venda => {
+            const date = this.formatDateOnly(venda.data_hora);
+            salesByDate[date] = (salesByDate[date] || 0) + parseFloat(venda.valor_total || 0);
         });
 
         const labels = Object.keys(salesByDate).sort();
@@ -567,25 +547,12 @@ class SorveteriaAdmin {
         });
     }
 
-    loadProductsChart(vendas, produtos) {
+    loadProductsChartFromSupabase(maisVendidos) {
         const ctx = document.getElementById('productsChart');
         if (!ctx) return;
 
-        // Agrupar vendas por produto
-        const salesByProduct = {};
-        vendas.filter(v => v.tipoOperacao === 'venda').forEach(venda => {
-            const produto = produtos.find(p => p.id === venda.produtoId);
-            if (produto) {
-                salesByProduct[produto.nome] = (salesByProduct[produto.nome] || 0) + venda.quantidade;
-            }
-        });
-
-        const sortedProducts = Object.entries(salesByProduct)
-            .sort(([,a], [,b]) => b - a)
-            .slice(0, 5);
-
-        const labels = sortedProducts.map(([name]) => name);
-        const data = sortedProducts.map(([,quantity]) => quantity);
+        const labels = maisVendidos.map(p => p.produto_nome);
+        const data = maisVendidos.map(p => parseFloat(p.quantidade_vendida || 0));
 
         if (this.productsChart) {
             this.productsChart.destroy();
@@ -618,111 +585,111 @@ class SorveteriaAdmin {
         });
     }
 
-    loadRecentActivities() {
-        const vendas = this.getData('vendas');
-        const produtos = this.getData('produtos');
-        const estoque = this.getData('estoque');
-        
-        const activities = [];
-        
-        // Últimas vendas
-        vendas.slice(-5).reverse().forEach(venda => {
-            const produto = produtos.find(p => p.id === venda.produtoId);
-            activities.push({
-                type: 'sale',
-                title: `Venda: ${produto?.nome || 'Produto'}`,
-                time: venda.dataHora,
-                icon: 'sale'
+    async loadRecentActivities() {
+        try {
+            const vendas = await dataManager.listarVendas();
+            const movimentacoes = await dataManager.listarMovimentacoesEstoque();
+            
+            const activities = [];
+            
+            // Últimas 5 vendas
+            vendas.slice(-5).reverse().forEach(venda => {
+                activities.push({
+                    type: 'sale',
+                    title: `Venda: ${venda.produto_nome}`,
+                    time: venda.data_hora,
+                    icon: 'sale'
+                });
             });
-        });
 
-        // Últimas movimentações de estoque
-        estoque.slice(-3).reverse().forEach(mov => {
-            const produto = produtos.find(p => p.id === mov.produtoId);
-            activities.push({
-                type: 'stock',
-                title: `Estoque: ${mov.tipoMovimento} - ${produto?.nome || 'Produto'}`,
-                time: mov.dataHora,
-                icon: 'stock'
+            // Últimas 3 movimentações
+            movimentacoes.slice(-3).reverse().forEach(mov => {
+                activities.push({
+                    type: 'stock',
+                    title: `Estoque: ${mov.tipo_movimento} - ${mov.produto?.nome || 'Produto'}`,
+                    time: mov.data_hora,
+                    icon: 'stock'
+                });
             });
-        });
 
-        // Ordenar por data
-        activities.sort((a, b) => new Date(b.time) - new Date(a.time));
+            // Ordenar por data
+            activities.sort((a, b) => new Date(b.time) - new Date(a.time));
 
-        const container = document.getElementById('recentActivities');
-        if (!container) return;
+            const container = document.getElementById('recentActivities');
+            if (!container) return;
 
-        container.innerHTML = activities.slice(0, 8).map(activity => `
-            <div class="activity-item">
-                <div class="activity-icon ${activity.icon}">
-                    <i class="fas ${activity.icon === 'sale' ? 'fa-shopping-cart' : 'fa-boxes'}"></i>
+            if (activities.length === 0) {
+                container.innerHTML = '<p style="padding: 20px; text-align: center; color: #888;">Nenhuma atividade recente</p>';
+                return;
+            }
+
+            container.innerHTML = activities.slice(0, 8).map(activity => `
+                <div class="activity-item">
+                    <div class="activity-icon ${activity.icon}">
+                        <i class="fas ${activity.icon === 'sale' ? 'fa-shopping-cart' : 'fa-boxes'}"></i>
+                    </div>
+                    <div class="activity-content">
+                        <div class="activity-title">${activity.title}</div>
+                        <div class="activity-time">${this.formatDate(activity.time)}</div>
+                    </div>
                 </div>
-                <div class="activity-content">
-                    <div class="activity-title">${activity.title}</div>
-                    <div class="activity-time">${this.formatDate(activity.time)}</div>
-                </div>
-            </div>
-        `).join('');
+            `).join('');
+            
+        } catch (error) {
+            console.error('Erro ao carregar atividades:', error);
+        }
     }
 
-    // Products
-    loadProducts() {
-        const produtos = this.getData('produtos');
-        const search = document.getElementById('productSearch')?.value.toLowerCase() || '';
-        const categoryFilter = document.getElementById('categoryFilter')?.value || '';
-        const statusFilter = document.getElementById('statusFilter')?.value || '';
+    // Products - INTEGRADO COM SUPABASE
+    async loadProducts() {
+        try {
+            const search = document.getElementById('productSearch')?.value || '';
+            const categoryFilter = document.getElementById('categoryFilter')?.value || '';
+            const statusFilter = document.getElementById('statusFilter')?.value || '';
 
-        let filteredProducts = produtos.filter(produto => {
-            const matchSearch = produto.nome.toLowerCase().includes(search);
-            const matchCategory = !categoryFilter || produto.categoria === categoryFilter;
-            const matchStatus = !statusFilter || produto.status === statusFilter;
-            return matchSearch && matchCategory && matchStatus;
-        });
+            // Mapear categoria do HTML para formato Supabase
+            const categoriaSup = categoryFilter ? this.mapCategoryToSupabase(categoryFilter) : '';
 
-        // Ordenação
-        if (this.sortColumn) {
-            filteredProducts.sort((a, b) => {
-                let aVal = a[this.sortColumn];
-                let bVal = b[this.sortColumn];
-                
-                if (typeof aVal === 'string') {
-                    aVal = aVal.toLowerCase();
-                    bVal = bVal.toLowerCase();
-                }
-                
-                if (this.sortDirection === 'asc') {
-                    return aVal > bVal ? 1 : -1;
-                } else {
-                    return aVal < bVal ? 1 : -1;
-                }
+            const produtos = await dataManager.listarProdutos({
+                busca: search,
+                categoria: categoriaSup,
+                status: statusFilter
             });
-        }
 
-        this.renderProductsTable(filteredProducts);
-        this.setupTableSorting('productsTable');
+            this.renderProductsTable(produtos);
+            this.setupTableSorting('productsTable');
+            
+        } catch (error) {
+            console.error('Erro ao carregar produtos:', error);
+            this.showToast('Erro ao carregar produtos', 'error');
+        }
     }
 
     renderProductsTable(produtos) {
         const tbody = document.getElementById('productsTableBody');
         if (!tbody) return;
 
+        if (produtos.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">Nenhum produto encontrado</td></tr>';
+            return;
+        }
+
         tbody.innerHTML = produtos.map(produto => {
-            const stockStatus = produto.estoqueAtual <= produto.estoqueMinimo ? 'low-stock' : 'ok-stock';
-            const stockStatusText = produto.estoqueAtual <= produto.estoqueMinimo ? 'Baixo' : 'OK';
+            const stockStatus = produto.status_estoque === 'estoque_baixo' || produto.status_estoque === 'sem_estoque' ? 'low-stock' : 'ok-stock';
+            const stockStatusText = produto.estoque_atual <= produto.estoque_minimo ? 'Baixo' : 'OK';
             
             return `
                 <tr>
                     <td>${produto.nome}</td>
-                    <td>${this.getCategoryName(produto.categoria)}</td>
-                    <td>${this.formatCurrency(produto.precoVenda)}</td>
+                    <td>${produto.categoria_nome || 'Sem categoria'}</td>
+                    <td>${this.formatCurrency(produto.preco_venda)}</td>
                     <td>
                         <span class="status-badge ${stockStatus}">
-                            ${produto.estoqueAtual} ${produto.unidadeMedida} (${stockStatusText})
+                            ${produto.estoque_atual} ${produto.unidade_medida} (${stockStatusText})
                         </span>
                     </td>
                     <td>
-                        <span class="status-badge ${produto.status}">
+                        <span class="status-badge ${produto.status === 'ativo' ? 'active' : 'inactive'}">
                             ${produto.status === 'ativo' ? 'Ativo' : 'Inativo'}
                         </span>
                     </td>
@@ -742,26 +709,27 @@ class SorveteriaAdmin {
     }
 
     getCategoryName(category) {
-        const categories = {
-            'picole': 'Picolé',
-            'massa': 'Sorvete de Massa',
-            'casquinha': 'Casquinha',
-            'acai': 'Açaí',
-            'outros': 'Outros'
-        };
-        return categories[category] || category;
+        return category; // Supabase já retorna o nome formatado
     }
 
-    openProductModal(productId = null) {
+    async openProductModal(productId = null) {
         const modal = document.getElementById('productModal');
         const title = document.getElementById('productModalTitle');
         const form = document.getElementById('productForm');
         
         if (productId) {
-            const produto = this.getData('produtos').find(p => p.id === productId);
-            if (produto) {
-                title.textContent = 'Editar Produto';
-                this.fillProductForm(produto);
+            try {
+                const produtos = await dataManager.listarProdutos();
+                const produto = produtos.find(p => p.id === productId);
+                
+                if (produto) {
+                    title.textContent = 'Editar Produto';
+                    this.fillProductForm(produto);
+                }
+            } catch (error) {
+                console.error('Erro ao carregar produto:', error);
+                this.showToast('Erro ao carregar produto', 'error');
+                return;
             }
         } else {
             title.textContent = 'Novo Produto';
@@ -774,57 +742,51 @@ class SorveteriaAdmin {
 
     fillProductForm(produto) {
         document.getElementById('productName').value = produto.nome;
-        document.getElementById('productCategory').value = produto.categoria;
-        document.getElementById('productPrice').value = produto.precoVenda;
-        document.getElementById('productCost').value = produto.custoProducao;
-        document.getElementById('productUnit').value = produto.unidadeMedida;
-        document.getElementById('productStock').value = produto.estoqueAtual;
-        document.getElementById('productMinStock').value = produto.estoqueMinimo;
+        document.getElementById('productCategory').value = this.mapCategoryFromSupabase(produto.categoria_nome);
+        document.getElementById('productPrice').value = produto.preco_venda;
+        document.getElementById('productCost').value = produto.custo_producao;
+        document.getElementById('productUnit').value = produto.unidade_medida;
+        document.getElementById('productStock').value = produto.estoque_atual;
+        document.getElementById('productMinStock').value = produto.estoque_minimo;
         document.getElementById('productStatus').value = produto.status;
     }
 
-    saveProduct() {
+    async saveProduct() {
         const form = document.getElementById('productForm');
-        const formData = new FormData(form);
         const productId = form.dataset.productId;
         
-        const produto = {
-            id: productId || this.generateId(),
+        const produtoData = {
             nome: document.getElementById('productName').value,
-            categoria: document.getElementById('productCategory').value,
-            precoVenda: parseFloat(document.getElementById('productPrice').value),
-            custoProducao: parseFloat(document.getElementById('productCost').value),
-            unidadeMedida: document.getElementById('productUnit').value,
-            estoqueAtual: parseFloat(document.getElementById('productStock').value),
-            estoqueMinimo: parseFloat(document.getElementById('productMinStock').value),
-            status: document.getElementById('productStatus').value,
-            dataCadastro: productId ? undefined : new Date().toISOString()
+            categoria: this.mapCategoryToSupabase(document.getElementById('productCategory').value),
+            preco_venda: parseFloat(document.getElementById('productPrice').value),
+            custo_producao: parseFloat(document.getElementById('productCost').value),
+            unidade_medida: document.getElementById('productUnit').value,
+            estoque_atual: parseFloat(document.getElementById('productStock').value),
+            estoque_minimo: parseFloat(document.getElementById('productMinStock').value),
+            status: document.getElementById('productStatus').value
         };
 
         // Validações
-        if (!produto.nome || !produto.categoria || produto.precoVenda <= 0 || produto.custoProducao <= 0) {
+        if (!produtoData.nome || !produtoData.categoria || produtoData.preco_venda <= 0 || produtoData.custo_producao <= 0) {
             this.showToast('Por favor, preencha todos os campos obrigatórios', 'error');
             return;
         }
 
-        const produtos = this.getData('produtos');
-        
-        if (productId) {
-            const index = produtos.findIndex(p => p.id === productId);
-            if (index !== -1) {
-                produtos[index] = { ...produtos[index], ...produto };
+        try {
+            if (productId) {
+                await dataManager.atualizarProduto(productId, produtoData);
+                this.showToast('Produto atualizado com sucesso!', 'success');
+            } else {
+                await dataManager.criarProduto(produtoData);
+                this.showToast('Produto cadastrado com sucesso!', 'success');
             }
-        } else {
-            produtos.push(produto);
-        }
-
-        if (this.saveData('produtos', produtos)) {
-            this.showToast(
-                productId ? 'Produto atualizado com sucesso!' : 'Produto cadastrado com sucesso!',
-                'success'
-            );
+            
             this.closeModal('productModal');
             this.loadProducts();
+            
+        } catch (error) {
+            console.error('Erro ao salvar produto:', error);
+            this.showToast(error.message || 'Erro ao salvar produto', 'error');
         }
     }
 
@@ -832,68 +794,78 @@ class SorveteriaAdmin {
         this.openProductModal(productId);
     }
 
-    deleteProduct(productId) {
+    async deleteProduct(productId) {
         this.showConfirmDialog(
             'Excluir Produto',
             'Tem certeza que deseja excluir este produto? Esta ação não pode ser desfeita.',
-            () => {
-                const produtos = this.getData('produtos');
-                const index = produtos.findIndex(p => p.id === productId);
-                
-                if (index !== -1) {
-                    produtos.splice(index, 1);
-                    if (this.saveData('produtos', produtos)) {
-                        this.showToast('Produto excluído com sucesso!', 'success');
-                        this.loadProducts();
-                    }
+            async () => {
+                try {
+                    await dataManager.deletarProduto(productId);
+                    this.showToast('Produto excluído com sucesso!', 'success');
+                    this.loadProducts();
+                } catch (error) {
+                    console.error('Erro ao excluir produto:', error);
+                    this.showToast(error.message || 'Erro ao excluir produto', 'error');
                 }
             }
         );
     }
 
-    // Sales
-    loadSales() {
-        const vendas = this.getData('vendas');
-        const produtos = this.getData('produtos');
-        const search = document.getElementById('salesSearch')?.value.toLowerCase() || '';
-        const dateFilter = document.getElementById('dateFilter')?.value || '';
-        const paymentFilter = document.getElementById('paymentFilter')?.value || '';
+    // Sales - INTEGRADO COM SUPABASE
+    async loadSales() {
+        try {
+            const search = document.getElementById('salesSearch')?.value || '';
+            const dateFilter = document.getElementById('dateFilter')?.value || '';
+            const paymentFilter = document.getElementById('paymentFilter')?.value || '';
 
-        let filteredSales = vendas.filter(venda => {
-            const produto = produtos.find(p => p.id === venda.produtoId);
-            const matchSearch = !search || (produto && produto.nome.toLowerCase().includes(search));
-            const matchDate = !dateFilter || this.formatDateOnly(venda.dataHora) === this.formatDateOnly(dateFilter);
-            const matchPayment = !paymentFilter || venda.formaPagamento === paymentFilter;
-            return matchSearch && matchDate && matchPayment;
-        });
-
-        this.renderSalesTable(filteredSales, produtos);
-    }
-
-    renderSalesTable(vendas, produtos) {
-        const tbody = document.getElementById('salesTableBody');
-        if (!tbody) return;
-
-        tbody.innerHTML = vendas.map(venda => {
-            const produto = produtos.find(p => p.id === venda.produtoId);
-            const paymentNames = {
+            // Mapear forma de pagamento
+            const formaPagamentoMap = {
                 'dinheiro': 'Dinheiro',
                 'cartao': 'Cartão',
                 'pix': 'PIX'
             };
+
+            const vendas = await dataManager.listarVendas({
+                data_inicio: dateFilter ? dateFilter : null,
+                data_fim: dateFilter ? dateFilter : null,
+                forma_pagamento: paymentFilter ? formaPagamentoMap[paymentFilter] : null
+            });
+
+            // Filtrar por busca se necessário
+            let filteredVendas = vendas;
+            if (search) {
+                filteredVendas = vendas.filter(v => 
+                    v.produto_nome && v.produto_nome.toLowerCase().includes(search.toLowerCase())
+                );
+            }
+
+            this.renderSalesTable(filteredVendas);
             
+        } catch (error) {
+            console.error('Erro ao carregar vendas:', error);
+            this.showToast('Erro ao carregar vendas', 'error');
+        }
+    }
+
+    renderSalesTable(vendas) {
+        const tbody = document.getElementById('salesTableBody');
+        if (!tbody) return;
+
+        if (vendas.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">Nenhuma venda encontrada</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = vendas.map(venda => {
             return `
                 <tr>
-                    <td>${this.formatDate(venda.dataHora)}</td>
-                    <td>${produto?.nome || 'Produto não encontrado'}</td>
-                    <td>${venda.quantidade} ${produto?.unidadeMedida || ''}</td>
-                    <td>${this.formatCurrency(venda.valorTotal)}</td>
-                    <td>${paymentNames[venda.formaPagamento] || venda.formaPagamento}</td>
+                    <td>${this.formatDate(venda.data_hora)}</td>
+                    <td>${venda.produto_nome || 'Produto não encontrado'}</td>
+                    <td>${venda.quantidade} ${venda.unidade_medida || ''}</td>
+                    <td>${this.formatCurrency(venda.valor_total)}</td>
+                    <td>${venda.forma_pagamento || '-'}</td>
                     <td>
                         <div class="actions">
-                            <button class="action-btn view" onclick="app.viewSale('${venda.id}')" title="Visualizar">
-                                <i class="fas fa-eye"></i>
-                            </button>
                             <button class="action-btn delete" onclick="app.deleteSale('${venda.id}')" title="Excluir">
                                 <i class="fas fa-trash"></i>
                             </button>
@@ -904,39 +876,47 @@ class SorveteriaAdmin {
         }).join('');
     }
 
-    openSaleModal() {
+    async openSaleModal() {
         const modal = document.getElementById('saleModal');
         const form = document.getElementById('saleForm');
         const productSelect = document.getElementById('saleProduct');
         
-        // Carregar produtos ativos
-        const produtos = this.getData('produtos').filter(p => p.status === 'ativo');
-        productSelect.innerHTML = '<option value="">Selecione um produto...</option>' +
-            produtos.map(p => `<option value="${p.id}">${p.nome} (${p.estoqueAtual} ${p.unidadeMedida})</option>`).join('');
-        
-        form.reset();
-        this.calculateSaleTotal();
-        modal.classList.add('active');
+        try {
+            // Carregar produtos ativos do Supabase
+            const produtos = await dataManager.listarProdutos({ status: 'ativo' });
+            
+            productSelect.innerHTML = '<option value="">Selecione um produto...</option>' +
+                produtos.map(p => `<option value="${p.id}" data-preco="${p.preco_venda}">${p.nome} (${p.estoque_atual} ${p.unidade_medida})</option>`).join('');
+            
+            form.reset();
+            this.calculateSaleTotal();
+            modal.classList.add('active');
+            
+        } catch (error) {
+            console.error('Erro ao carregar produtos:', error);
+            this.showToast('Erro ao carregar produtos', 'error');
+        }
     }
 
-    calculateSaleTotal() {
-        const productId = document.getElementById('saleProduct').value;
+    async calculateSaleTotal() {
+        const productSelect = document.getElementById('saleProduct');
+        const productId = productSelect.value;
         const quantity = parseFloat(document.getElementById('saleQuantity').value) || 0;
         const totalDisplay = document.getElementById('saleTotal');
         
         if (productId && quantity > 0) {
-            const produto = this.getData('produtos').find(p => p.id === productId);
-            if (produto) {
-                const total = produto.precoVenda * quantity;
-                totalDisplay.textContent = this.formatCurrency(total);
-                return;
-            }
+            // Pegar preço do option selecionado
+            const selectedOption = productSelect.options[productSelect.selectedIndex];
+            const preco = parseFloat(selectedOption.dataset.preco || 0);
+            
+            const total = preco * quantity;
+            totalDisplay.textContent = this.formatCurrency(total);
+        } else {
+            totalDisplay.textContent = 'R$ 0,00';
         }
-        
-        totalDisplay.textContent = 'R$ 0,00';
     }
 
-    saveSale() {
+    async saveSale() {
         const productId = document.getElementById('saleProduct').value;
         const quantity = parseFloat(document.getElementById('saleQuantity').value);
         const type = document.getElementById('saleType').value;
@@ -948,110 +928,69 @@ class SorveteriaAdmin {
             return;
         }
 
-        const produtos = this.getData('produtos');
-        const produto = produtos.find(p => p.id === productId);
-        
-        if (!produto) {
-            this.showToast('Produto não encontrado', 'error');
-            return;
-        }
-
-        if (produto.estoqueAtual < quantity) {
-            this.showToast('Estoque insuficiente', 'error');
-            return;
-        }
-
-        const venda = {
-            id: this.generateId(),
-            produtoId: productId,
-            quantidade: quantity,
-            tipoOperacao: type,
-            valorTotal: type === 'venda' ? produto.precoVenda * quantity : 0,
-            formaPagamento: payment,
-            dataHora: new Date().toISOString(),
-            observacoes: notes
+        // Mapear forma de pagamento
+        const formaPagamentoMap = {
+            'dinheiro': 'Dinheiro',
+            'cartao': 'Cartão',
+            'pix': 'PIX'
         };
 
-        // Salvar venda
-        const vendas = this.getData('vendas');
-        vendas.push(venda);
-        
-        // Atualizar estoque
-        produto.estoqueAtual -= quantity;
-        const produtoIndex = produtos.findIndex(p => p.id === productId);
-        produtos[produtoIndex] = produto;
+        try {
+            await dataManager.registrarVenda({
+                produto_id: productId,
+                quantidade: quantity,
+                forma_pagamento: formaPagamentoMap[payment],
+                tipo_operacao: type,
+                observacoes: notes
+            });
 
-        // Registrar movimentação de estoque
-        const estoque = this.getData('estoque');
-        estoque.push({
-            id: this.generateId(),
-            produtoId: productId,
-            quantidade: quantity,
-            tipoMovimento: 'saida',
-            dataHora: new Date().toISOString(),
-            motivo: `${type === 'venda' ? 'Venda' : type === 'consumo' ? 'Consumo interno' : 'Perda/Quebra'}`
-        });
-
-        if (this.saveData('vendas', vendas) && this.saveData('produtos', produtos) && this.saveData('estoque', estoque)) {
             this.showToast('Venda registrada com sucesso!', 'success');
             this.closeModal('saleModal');
             this.loadSales();
+            this.loadDashboard(); // Atualizar dashboard também
             
             // Verificar estoque baixo
-            if (produto.estoqueAtual <= produto.estoqueMinimo) {
-                this.showToast(`Atenção: Estoque baixo para ${produto.nome}`, 'warning');
+            const alertas = await dataManager.obterAlertasEstoque();
+            const produtoAlert = alertas.find(a => a.id === productId);
+            if (produtoAlert) {
+                this.showToast(`Atenção: Estoque baixo para ${produtoAlert.produto_nome}`, 'warning');
             }
+            
+        } catch (error) {
+            console.error('Erro ao registrar venda:', error);
+            this.showToast(error.message || 'Erro ao registrar venda', 'error');
         }
     }
 
-    deleteSale(saleId) {
+    async deleteSale(saleId) {
         this.showConfirmDialog(
             'Excluir Venda',
             'Tem certeza que deseja excluir esta venda? O estoque será restaurado.',
-            () => {
-                const vendas = this.getData('vendas');
-                const produtos = this.getData('produtos');
-                const estoque = this.getData('estoque');
-                
-                const vendaIndex = vendas.findIndex(v => v.id === saleId);
-                if (vendaIndex !== -1) {
-                    const venda = vendas[vendaIndex];
-                    const produto = produtos.find(p => p.id === venda.produtoId);
-                    
-                    if (produto) {
-                        // Restaurar estoque
-                        produto.estoqueAtual += venda.quantidade;
-                        const produtoIndex = produtos.findIndex(p => p.id === venda.produtoId);
-                        produtos[produtoIndex] = produto;
-                        
-                        // Registrar movimentação de estoque
-                        estoque.push({
-                            id: this.generateId(),
-                            produtoId: venda.produtoId,
-                            quantidade: venda.quantidade,
-                            tipoMovimento: 'entrada',
-                            dataHora: new Date().toISOString(),
-                            motivo: 'Cancelamento de venda'
-                        });
-                    }
-                    
-                    vendas.splice(vendaIndex, 1);
-                    
-                    if (this.saveData('vendas', vendas) && this.saveData('produtos', produtos) && this.saveData('estoque', estoque)) {
-                        this.showToast('Venda excluída com sucesso!', 'success');
-                        this.loadSales();
-                    }
+            async () => {
+                try {
+                    await dataManager.deletarVenda(saleId);
+                    this.showToast('Venda excluída com sucesso!', 'success');
+                    this.loadSales();
+                    this.loadDashboard(); // Atualizar dashboard também
+                } catch (error) {
+                    console.error('Erro ao excluir venda:', error);
+                    this.showToast(error.message || 'Erro ao excluir venda', 'error');
                 }
             }
         );
     }
 
-    // Stock
-    loadStock() {
-        const produtos = this.getData('produtos');
-        this.renderStockTable(produtos);
-        this.renderStockAlerts(produtos);
-        this.loadStockMovements();
+    // Stock - INTEGRADO COM SUPABASE
+    async loadStock() {
+        try {
+            const produtos = await dataManager.listarProdutos();
+            this.renderStockTable(produtos);
+            await this.renderStockAlerts();
+            await this.loadStockMovements();
+        } catch (error) {
+            console.error('Erro ao carregar estoque:', error);
+            this.showToast('Erro ao carregar estoque', 'error');
+        }
     }
 
     renderStockTable(produtos) {
@@ -1059,15 +998,15 @@ class SorveteriaAdmin {
         if (!tbody) return;
 
         tbody.innerHTML = produtos.map(produto => {
-            const stockStatus = produto.estoqueAtual <= produto.estoqueMinimo ? 'low-stock' : 'ok-stock';
-            const stockStatusText = produto.estoqueAtual <= produto.estoqueMinimo ? 'Baixo' : 'OK';
+            const stockStatus = produto.estoque_atual <= produto.estoque_minimo ? 'low-stock' : 'ok-stock';
+            const stockStatusText = produto.estoque_atual <= produto.estoque_minimo ? 'Baixo' : 'OK';
             
             return `
                 <tr>
                     <td>${produto.nome}</td>
-                    <td>${produto.estoqueAtual}</td>
-                    <td>${produto.estoqueMinimo}</td>
-                    <td>${produto.unidadeMedida}</td>
+                    <td>${produto.estoque_atual}</td>
+                    <td>${produto.estoque_minimo}</td>
+                    <td>${produto.unidade_medida}</td>
                     <td>
                         <span class="status-badge ${stockStatus}">
                             ${stockStatusText}
@@ -1085,93 +1024,106 @@ class SorveteriaAdmin {
         }).join('');
     }
 
-    renderStockAlerts(produtos) {
+    async renderStockAlerts() {
         const alertsContainer = document.getElementById('stockAlerts');
         if (!alertsContainer) return;
 
-        const lowStockProducts = produtos.filter(p => 
-            p.estoqueAtual <= p.estoqueMinimo && p.status === 'ativo'
-        );
+        try {
+            const alertas = await dataManager.obterAlertasEstoque();
 
-        if (lowStockProducts.length === 0) {
-            alertsContainer.innerHTML = '';
-            return;
-        }
+            if (alertas.length === 0) {
+                alertsContainer.innerHTML = '';
+                return;
+            }
 
-        alertsContainer.innerHTML = lowStockProducts.map(produto => `
-            <div class="stock-alert">
-                <div class="stock-alert-content">
-                    <i class="stock-alert-icon fas fa-exclamation-triangle"></i>
-                    <span class="stock-alert-text">
-                        ${produto.nome}: ${produto.estoqueAtual} ${produto.unidadeMedida} 
-                        (mínimo: ${produto.estoqueMinimo})
-                    </span>
+            alertsContainer.innerHTML = alertas.map(alerta => `
+                <div class="stock-alert">
+                    <div class="stock-alert-content">
+                        <i class="stock-alert-icon fas fa-exclamation-triangle"></i>
+                        <span class="stock-alert-text">
+                            ${alerta.produto_nome}: ${alerta.estoque_atual} ${alerta.categoria_nome}
+                            (mínimo: ${alerta.estoque_minimo})
+                        </span>
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="app.openStockModal('${alerta.id}')">
+                        Repor
+                    </button>
                 </div>
-                <button class="btn btn-primary btn-sm" onclick="app.openStockModal('${produto.id}')">
-                    Repor
-                </button>
-            </div>
-        `).join('');
+            `).join('');
+            
+        } catch (error) {
+            console.error('Erro ao carregar alertas:', error);
+        }
     }
 
-    loadStockMovements() {
-        const movimentos = this.getData('estoque');
-        const produtos = this.getData('produtos');
-        
-        // Ordenar por data (mais recentes primeiro)
-        const sortedMovements = movimentos.sort((a, b) => new Date(b.dataHora) - new Date(a.dataHora));
-        
-        this.renderStockMovementsTable(sortedMovements.slice(0, 50), produtos); // Últimos 50 movimentos
+    async loadStockMovements() {
+        try {
+            const movimentos = await dataManager.listarMovimentacoesEstoque();
+            this.renderStockMovementsTable(movimentos.slice(0, 50)); // Últimos 50
+        } catch (error) {
+            console.error('Erro ao carregar movimentações:', error);
+        }
     }
 
-    renderStockMovementsTable(movimentos, produtos) {
+    renderStockMovementsTable(movimentos) {
         const tbody = document.getElementById('stockMovementsTableBody');
         if (!tbody) return;
 
+        if (movimentos.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;">Nenhuma movimentação registrada</td></tr>';
+            return;
+        }
+
         tbody.innerHTML = movimentos.map(movimento => {
-            const produto = produtos.find(p => p.id === movimento.produtoId);
-            const typeClass = movimento.tipoMovimento === 'entrada' ? 'success' : 'error';
-            const typeIcon = movimento.tipoMovimento === 'entrada' ? 'fa-arrow-up' : 'fa-arrow-down';
+            const typeClass = movimento.tipo_movimento === 'entrada' ? 'success' : 'error';
+            const typeIcon = movimento.tipo_movimento === 'entrada' ? 'fa-arrow-up' : 'fa-arrow-down';
             
             return `
                 <tr>
-                    <td>${this.formatDate(movimento.dataHora)}</td>
-                    <td>${produto?.nome || 'Produto não encontrado'}</td>
+                    <td>${this.formatDate(movimento.data_hora)}</td>
+                    <td>${movimento.produto?.nome || 'Produto não encontrado'}</td>
                     <td>
                         <span class="status-badge ${typeClass}">
                             <i class="fas ${typeIcon}"></i>
-                            ${movimento.tipoMovimento === 'entrada' ? 'Entrada' : 'Saída'}
+                            ${movimento.tipo_movimento === 'entrada' ? 'Entrada' : 'Saída'}
                         </span>
                     </td>
-                    <td>${movimento.quantidade} ${produto?.unidadeMedida || ''}</td>
+                    <td>${movimento.quantidade} ${movimento.produto?.unidade_medida || ''}</td>
                     <td>${movimento.motivo}</td>
                 </tr>
             `;
         }).join('');
     }
 
-    openStockModal(productId = null) {
+    async openStockModal(productId = null) {
         const modal = document.getElementById('stockModal');
         const form = document.getElementById('stockForm');
         const productSelect = document.getElementById('stockProduct');
         
-        // Carregar produtos
-        const produtos = this.getData('produtos').filter(p => p.status === 'ativo');
-        productSelect.innerHTML = '<option value="">Selecione um produto...</option>' +
-            produtos.map(p => `<option value="${p.id}">${p.nome} (${p.estoqueAtual} ${p.unidadeMedida})</option>`).join('');
-        
-        if (productId) {
-            productSelect.value = productId;
+        try {
+            // Carregar produtos ativos do Supabase
+            const produtos = await dataManager.listarProdutos({ status: 'ativo' });
+            
+            productSelect.innerHTML = '<option value="">Selecione um produto...</option>' +
+                produtos.map(p => `<option value="${p.id}">${p.nome} (${p.estoque_atual} ${p.unidade_medida})</option>`).join('');
+            
+            if (productId) {
+                productSelect.value = productId;
+            }
+            
+            form.reset();
+            if (productId) {
+                productSelect.value = productId;
+            }
+            modal.classList.add('active');
+            
+        } catch (error) {
+            console.error('Erro ao carregar produtos:', error);
+            this.showToast('Erro ao carregar produtos', 'error');
         }
-        
-        form.reset();
-        if (productId) {
-            productSelect.value = productId;
-        }
-        modal.classList.add('active');
     }
 
-    saveStock() {
+    async saveStock() {
         const productId = document.getElementById('stockProduct').value;
         const quantity = parseFloat(document.getElementById('stockQuantity').value);
         const type = document.getElementById('stockType').value;
@@ -1182,96 +1134,78 @@ class SorveteriaAdmin {
             return;
         }
 
-        const produtos = this.getData('produtos');
-        const produto = produtos.find(p => p.id === productId);
-        
-        if (!produto) {
-            this.showToast('Produto não encontrado', 'error');
-            return;
-        }
+        try {
+            await dataManager.registrarMovimentacaoEstoque({
+                produto_id: productId,
+                tipo_movimento: type,
+                quantidade: quantity,
+                motivo: reason
+            });
 
-        // Atualizar estoque
-        if (type === 'entrada') {
-            produto.estoqueAtual += quantity;
-        } else {
-            if (produto.estoqueAtual < quantity) {
-                this.showToast('Estoque insuficiente para saída', 'error');
-                return;
-            }
-            produto.estoqueAtual -= quantity;
-        }
-
-        const produtoIndex = produtos.findIndex(p => p.id === productId);
-        produtos[produtoIndex] = produto;
-
-        // Registrar movimentação
-        const estoque = this.getData('estoque');
-        estoque.push({
-            id: this.generateId(),
-            produtoId: productId,
-            quantidade: quantity,
-            tipoMovimento: type,
-            dataHora: new Date().toISOString(),
-            motivo: reason
-        });
-
-        if (this.saveData('produtos', produtos) && this.saveData('estoque', estoque)) {
             this.showToast('Estoque atualizado com sucesso!', 'success');
             this.closeModal('stockModal');
             this.loadStock();
+            this.loadDashboard(); // Atualizar dashboard também
+            
+        } catch (error) {
+            console.error('Erro ao atualizar estoque:', error);
+            this.showToast(error.message || 'Erro ao atualizar estoque', 'error');
         }
     }
 
-    // Financial
-    loadFinancial() {
-        const period = document.getElementById('financialPeriod')?.value || 'mes';
-        const vendas = this.getData('vendas');
-        const produtos = this.getData('produtos');
-        
-        const filteredSales = this.filterByPeriod(vendas, period);
-        
-        // Calcular valores
-        const revenue = filteredSales
-            .filter(v => v.tipoOperacao === 'venda')
-            .reduce((sum, v) => sum + v.valorTotal, 0);
-        
-        const costs = filteredSales
-            .filter(v => v.tipoOperacao === 'venda')
-            .reduce((sum, v) => {
-                const produto = produtos.find(p => p.id === v.produtoId);
-                return sum + (produto ? produto.custoProducao * v.quantidade : 0);
-            }, 0);
-        
-        const profit = revenue - costs;
+    // Financial - INTEGRADO COM SUPABASE
+    async loadFinancial() {
+        try {
+            const period = document.getElementById('financialPeriod')?.value || 'mes';
+            const dates = this.getPeriodDates(period);
+            
+            // Obter estatísticas
+            const stats = await dataManager.obterEstatisticasVendas(dates.inicio, dates.fim);
+            const porPagamento = await dataManager.obterVendasPorFormaPagamento(dates.inicio, dates.fim);
 
-        // Atualizar cards
-        this.updateElement('financialRevenue', this.formatCurrency(revenue));
-        this.updateElement('financialCosts', this.formatCurrency(costs));
-        this.updateElement('financialProfit', this.formatCurrency(profit));
+            // Atualizar cards
+            this.updateElement('financialRevenue', this.formatCurrency(stats.receita_total));
+            this.updateElement('financialCosts', this.formatCurrency(stats.custo_total));
+            this.updateElement('financialProfit', this.formatCurrency(stats.lucro_total));
 
-        // Carregar gráficos
-        this.loadFinancialChart(filteredSales, produtos);
-        this.loadPaymentMethodsChart(filteredSales);
-        this.loadTransactions(filteredSales, produtos);
+            // Carregar gráficos
+            await this.loadFinancialCharts(dates.inicio, dates.fim, porPagamento);
+            
+        } catch (error) {
+            console.error('Erro ao carregar financeiro:', error);
+            this.showToast('Erro ao carregar dados financeiros', 'error');
+        }
     }
 
-    loadFinancialChart(vendas, produtos) {
+    async loadFinancialCharts(dataInicio, dataFim, porPagamento) {
+        try {
+            const vendas = await dataManager.listarVendas({
+                data_inicio: dataInicio,
+                data_fim: dataFim
+            });
+
+            this.loadFinancialChartFromSupabase(vendas);
+            this.loadPaymentMethodsChartFromSupabase(porPagamento);
+            this.loadTransactionsFromSupabase(vendas);
+            
+        } catch (error) {
+            console.error('Erro ao carregar gráficos financeiros:', error);
+        }
+    }
+
+    loadFinancialChartFromSupabase(vendas) {
         const ctx = document.getElementById('financialChart');
         if (!ctx) return;
 
         // Agrupar por data
         const dataByDate = {};
-        vendas.filter(v => v.tipoOperacao === 'venda').forEach(venda => {
-            const date = this.formatDateOnly(venda.dataHora);
+        vendas.forEach(venda => {
+            const date = this.formatDateOnly(venda.data_hora);
             if (!dataByDate[date]) {
                 dataByDate[date] = { revenue: 0, costs: 0 };
             }
-            dataByDate[date].revenue += venda.valorTotal;
-            
-            const produto = produtos.find(p => p.id === venda.produtoId);
-            if (produto) {
-                dataByDate[date].costs += produto.custoProducao * venda.quantidade;
-            }
+            dataByDate[date].revenue += parseFloat(venda.valor_total || 0);
+            dataByDate[date].costs += parseFloat(venda.custo_total || 0);
         });
 
         const labels = Object.keys(dataByDate).sort();
@@ -1316,20 +1250,12 @@ class SorveteriaAdmin {
         });
     }
 
-    loadPaymentMethodsChart(vendas) {
+    loadPaymentMethodsChartFromSupabase(porPagamento) {
         const ctx = document.getElementById('paymentMethodsChart');
         if (!ctx) return;
 
-        const paymentData = {};
-        vendas.filter(v => v.tipoOperacao === 'venda').forEach(venda => {
-            paymentData[venda.formaPagamento] = (paymentData[venda.formaPagamento] || 0) + venda.valorTotal;
-        });
-
-        const labels = Object.keys(paymentData).map(key => {
-            const names = { 'dinheiro': 'Dinheiro', 'cartao': 'Cartão', 'pix': 'PIX' };
-            return names[key] || key;
-        });
-        const data = Object.values(paymentData);
+        const labels = porPagamento.map(p => p.forma_pagamento);
+        const data = porPagamento.map(p => parseFloat(p.valor_total));
 
         if (this.paymentMethodsChart) {
             this.paymentMethodsChart.destroy();
@@ -1356,62 +1282,26 @@ class SorveteriaAdmin {
         });
     }
 
-    loadTransactions(vendas, produtos) {
+    loadTransactionsFromSupabase(vendas) {
         const tbody = document.getElementById('transactionsTableBody');
         if (!tbody) return;
 
-        const transactions = vendas
-            .filter(v => v.tipoOperacao === 'venda')
-            .sort((a, b) => new Date(b.dataHora) - new Date(a.dataHora))
-            .slice(0, 50);
+        const transactions = vendas.slice(0, 50); // Últimas 50
 
         tbody.innerHTML = transactions.map(venda => {
-            const produto = produtos.find(p => p.id === venda.produtoId);
-            const paymentNames = {
-                'dinheiro': 'Dinheiro',
-                'cartao': 'Cartão',
-                'pix': 'PIX'
-            };
-            
             return `
                 <tr>
-                    <td>${this.formatDate(venda.dataHora)}</td>
+                    <td>${this.formatDate(venda.data_hora)}</td>
                     <td>Venda</td>
-                    <td>${produto?.nome || 'Produto não encontrado'}</td>
-                    <td>${this.formatCurrency(venda.valorTotal)}</td>
-                    <td>${paymentNames[venda.formaPagamento] || venda.formaPagamento}</td>
+                    <td>${venda.produto_nome || 'Produto não encontrado'}</td>
+                    <td>${this.formatCurrency(venda.valor_total)}</td>
+                    <td>${venda.forma_pagamento || '-'}</td>
                 </tr>
             `;
         }).join('');
     }
 
     // Utility Functions
-    filterByPeriod(data, period) {
-        const now = new Date();
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        
-        return data.filter(item => {
-            const itemDate = new Date(item.dataHora);
-            
-            switch (period) {
-                case 'hoje':
-                    return itemDate >= today;
-                case 'semana':
-                    const weekStart = new Date(today);
-                    weekStart.setDate(today.getDate() - today.getDay());
-                    return itemDate >= weekStart;
-                case 'mes':
-                    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-                    return itemDate >= monthStart;
-                case 'ano':
-                    const yearStart = new Date(today.getFullYear(), 0, 1);
-                    return itemDate >= yearStart;
-                default:
-                    return true;
-            }
-        });
-    }
-
     updateElement(id, value) {
         const element = document.getElementById(id);
         if (element) {
@@ -1491,62 +1381,62 @@ class SorveteriaAdmin {
         modal.classList.add('active');
     }
 
-    // Data Import/Export
-    exportData() {
-        const data = {
-            produtos: this.getData('produtos'),
-            vendas: this.getData('vendas'),
-            estoque: this.getData('estoque'),
-            configuracoes: this.getData('configuracoes'),
-            exportDate: new Date().toISOString()
-        };
-        
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `sorveteria-backup-${new Date().toISOString().split('T')[0]}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        
-        this.showToast('Backup realizado com sucesso!', 'success');
+    // Data Import/Export - Mantém compatibilidade
+    async exportData() {
+        try {
+            const produtos = await dataManager.listarProdutos();
+            const vendas = await dataManager.listarVendas();
+            const movimentacoes = await dataManager.listarMovimentacoesEstoque();
+            
+            const data = {
+                produtos: produtos,
+                vendas: vendas,
+                movimentacoes_estoque: movimentacoes,
+                exportDate: new Date().toISOString(),
+                source: 'Supabase'
+            };
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sorveteria-backup-supabase-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            this.showToast('Backup realizado com sucesso!', 'success');
+            
+        } catch (error) {
+            console.error('Erro ao exportar dados:', error);
+            this.showToast('Erro ao criar backup', 'error');
+        }
     }
 
     importData(file) {
         if (!file) return;
         
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const data = JSON.parse(e.target.result);
-                
-                if (data.produtos) localStorage.setItem('produtos', JSON.stringify(data.produtos));
-                if (data.vendas) localStorage.setItem('vendas', JSON.stringify(data.vendas));
-                if (data.estoque) localStorage.setItem('estoque', JSON.stringify(data.estoque));
-                if (data.configuracoes) localStorage.setItem('configuracoes', JSON.stringify(data.configuracoes));
-                
-                this.showToast('Dados importados com sucesso!', 'success');
-                
-                // Recarregar a seção atual
-                this.showSection(this.currentSection);
-                
-            } catch (error) {
-                this.showToast('Erro ao importar dados. Verifique o arquivo.', 'error');
-            }
-        };
-        reader.readAsText(file);
+        this.showToast('Importação de dados do Supabase não implementada ainda', 'warning');
+        // TODO: Implementar importação para Supabase se necessário
     }
 
-    // Reports (placeholder for future implementation)
-    loadReports() {
-        // Implementation for reports section
-        console.log('Reports section loaded');
-    }
 }
 
 // Initialize application when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
+    // Verificar se Supabase está disponível
+    if (typeof supabase === 'undefined' || typeof dataManager === 'undefined') {
+        console.error('⚠️ Supabase ou dataManager não está disponível!');
+        console.log('📝 Certifique-se de que os scripts foram carregados:');
+        console.log('1. <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>');
+        console.log('2. <script src="supabase-integration.js"></script>');
+        alert('Erro: Supabase não está configurado. Verifique o console para detalhes.');
+        return;
+    }
+    
+    console.log('✅ Supabase conectado!');
+    console.log('🍦 Iniciando Sistema de Sorveteria v2.0...');
     window.app = new SorveteriaAdmin();
 });
+
